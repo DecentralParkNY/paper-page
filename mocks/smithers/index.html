@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MARGINALIA — drop a PDF, get a website</title>
+<style>
+  :root{
+    --ink:#131015;
+    --paper:#f4efe6;
+    --paper-2:#ece5d8;
+    --highlight:#ffd84d;
+    --pen:#e0523c;
+    --pen-2:#2f6bd8;
+    --muted:#7b7266;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    -webkit-font-smoothing:antialiased;
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(255,216,77,.20), transparent 45%),
+      radial-gradient(circle at 92% 82%, rgba(47,107,216,.12), transparent 45%);
+    display:flex;flex-direction:column;min-height:100%;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:26px 28px 40px;width:100%;flex:1}
+
+  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .mark{
+    font-size:13px;letter-spacing:.42em;text-transform:uppercase;font-weight:700;
+    font-family:ui-monospace,"SF Mono",Menlo,monospace;
+    padding:6px 10px;background:var(--ink);color:var(--paper);border-radius:3px;
+  }
+  .tag{font-size:13px;color:var(--muted);font-style:italic}
+  nav{margin-left:auto;display:flex;gap:18px;font-size:13px;color:var(--muted)}
+  nav span{cursor:default}
+
+  h1{
+    font-size:clamp(34px,5.6vw,62px);line-height:1.02;letter-spacing:-.02em;
+    font-weight:400;margin:38px 0 0;max-width:16ch;
+  }
+  h1 em{font-style:normal;position:relative;white-space:nowrap}
+  h1 em::after{
+    content:"";position:absolute;left:-.06em;right:-.06em;bottom:.06em;height:.44em;
+    background:var(--highlight);z-index:-1;transform:rotate(-.5deg);
+  }
+  h1 em{z-index:1}
+  .sub{margin-top:18px;font-size:17px;color:var(--muted);max-width:52ch;line-height:1.5}
+
+  /* ---- the app screen ---- */
+  .screen{
+    margin-top:30px;border:1px solid rgba(19,16,21,.16);border-radius:12px;
+    background:var(--paper-2);overflow:hidden;
+    box-shadow:0 26px 60px -30px rgba(19,16,21,.55);
+  }
+  .bar{
+    display:flex;align-items:center;gap:10px;padding:10px 14px;
+    background:rgba(19,16,21,.05);border-bottom:1px solid rgba(19,16,21,.12);
+    font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px;color:var(--muted);
+  }
+  .dots{display:flex;gap:6px}
+  .dots i{width:10px;height:10px;border-radius:50%;background:rgba(19,16,21,.18)}
+  .bar .file{color:var(--ink)}
+  .panes{display:grid;grid-template-columns:1fr 1fr;min-height:392px}
+  .pane{padding:22px 24px}
+  .pane.left{border-right:1px dashed rgba(19,16,21,.22)}
+  .plabel{
+    font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:10px;letter-spacing:.24em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:14px;
+  }
+
+  /* source doc */
+  .doc p{font-size:14.5px;line-height:1.72;color:#3b3530;margin-bottom:11px}
+  .doc h4{font-size:19px;margin-bottom:12px;font-weight:400}
+  mark.hl{background:var(--highlight);padding:0 2px;border-radius:2px}
+  .note{
+    display:inline-block;font-family:ui-monospace,Menlo,monospace;font-size:10.5px;
+    color:var(--pen);border-left:2px solid var(--pen);padding-left:7px;margin:2px 0 10px;
+    font-style:italic;
+  }
+  .note.blue{color:var(--pen-2);border-color:var(--pen-2)}
+
+  /* rendered site preview */
+  .site{
+    background:#fff;border:1px solid rgba(19,16,21,.12);border-radius:8px;height:100%;
+    padding:20px;transition:opacity .45s ease, transform .45s ease;
+  }
+  .site.pending{opacity:.24;filter:grayscale(1);transform:translateY(6px)}
+  .site .hero{
+    background:var(--ink);color:var(--paper);border-radius:5px;padding:16px 16px 18px;margin-bottom:14px;
+  }
+  .site .hero small{font-family:ui-monospace,Menlo,monospace;font-size:9px;letter-spacing:.22em;opacity:.6}
+  .site .hero b{display:block;font-weight:400;font-size:21px;line-height:1.15;margin-top:7px}
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .card{border:1px solid rgba(19,16,21,.14);border-radius:5px;padding:11px}
+  .card i{
+    display:block;font-family:ui-monospace,Menlo,monospace;font-size:9px;letter-spacing:.18em;
+    color:var(--muted);font-style:normal;margin-bottom:6px;text-transform:uppercase;
+  }
+  .card span{font-size:12.5px;line-height:1.45;color:#3b3530}
+  .card.acc{background:var(--highlight);border-color:transparent}
+  .skel{height:9px;border-radius:5px;background:rgba(19,16,21,.10);margin-top:7px}
+  .skel.s{width:64%}
+
+  /* ---- the one interaction ---- */
+  .action{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 20px;
+    border-top:1px solid rgba(19,16,21,.12);background:rgba(19,16,21,.04)}
+  button{
+    font:inherit;font-size:15px;letter-spacing:.02em;cursor:pointer;
+    background:var(--ink);color:var(--paper);border:none;border-radius:6px;
+    padding:13px 24px;box-shadow:0 3px 0 rgba(19,16,21,.35);
+    transition:transform .12s ease, box-shadow .12s ease, background .2s;
+  }
+  button:hover{transform:translateY(-1px);box-shadow:0 4px 0 rgba(19,16,21,.35)}
+  button:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(19,16,21,.35)}
+  button[disabled]{background:var(--muted);cursor:default;transform:none;box-shadow:none}
+  .status{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--muted)}
+  .status b{color:var(--pen);font-weight:400}
+  .prog{flex:1;min-width:120px;height:4px;border-radius:3px;background:rgba(19,16,21,.12);overflow:hidden}
+  .prog i{display:block;height:100%;width:0;background:var(--pen);transition:width .5s ease}
+
+  footer{max-width:1120px;margin:0 auto;padding:0 28px 30px;width:100%;
+    font-size:12.5px;color:var(--muted);display:flex;gap:22px;flex-wrap:wrap}
+  footer b{color:var(--ink);font-weight:400}
+
+  @media(max-width:760px){.panes{grid-template-columns:1fr}.pane.left{border-right:none;border-bottom:1px dashed rgba(19,16,21,.22)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="mark">Marginalia</div>
+    <div class="tag">annotate → publish</div>
+    <nav><span>Library</span><span>Themes</span><span>Publish</span></nav>
+  </header>
+
+  <h1>Your notes in the margin <em>become the website.</em></h1>
+  <p class="sub">Drop in a PDF or an article. Highlight what matters, scribble what you think. Marginalia turns every mark into a section, a pull-quote, a link — a living page you can send to anyone.</p>
+
+  <div class="screen">
+    <div class="bar">
+      <div class="dots"><i></i><i></i><i></i></div>
+      <span class="file">attention-is-all-you-need.pdf</span>
+      <span>· 14 highlights · 6 notes</span>
+      <span style="margin-left:auto">marginalia.site/<span id="slug">draft-0141</span></span>
+    </div>
+
+    <div class="panes">
+      <div class="pane left">
+        <div class="plabel">Source · page 3</div>
+        <div class="doc">
+          <h4>3.2 &nbsp;Attention</h4>
+          <p>An attention function can be described as mapping a query and a set of key-value pairs to an output, <mark class="hl">where the output is computed as a weighted sum of the values</mark>.</p>
+          <div class="note">→ this is the whole idea. lead with it.</div>
+          <p>The weight assigned to each value is computed by a compatibility function of the query with the corresponding key. <mark class="hl">We call our particular attention "Scaled Dot-Product Attention"</mark>.</p>
+          <div class="note blue">§ make this a section header</div>
+          <p>Instead of performing a single attention function, we found it beneficial to project the queries, keys and values <em>h</em> times with different, learned linear projections.</p>
+        </div>
+      </div>
+
+      <div class="pane">
+        <div class="plabel">Live site</div>
+        <div class="site pending" id="site">
+          <div class="hero">
+            <small>MARGINALIA · BUILT FROM 6 NOTES</small>
+            <b id="heroLine">Attention, in one sentence</b>
+          </div>
+          <div class="cards">
+            <div class="card acc">
+              <i>Pull-quote</i>
+              <span>“The output is computed as a weighted sum of the values.”</span>
+            </div>
+            <div class="card">
+              <i>Section</i>
+              <span>Scaled Dot-Product Attention</span>
+              <div class="skel"></div><div class="skel s"></div>
+            </div>
+            <div class="card">
+              <i>Your take</i>
+              <span>This is the whole idea — lead with it.</span>
+            </div>
+            <div class="card">
+              <i>Sources</i>
+              <span>p.3 · p.4 · p.6</span>
+              <div class="skel s"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="action">
+      <button id="go">Build the site →</button>
+      <div class="prog"><i id="bar"></i></div>
+      <div class="status" id="status">14 highlights ready · <b>not published</b></div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <span><b>PDF, EPUB, or any URL.</b> Paste it, mark it, ship it.</span>
+  <span><b>Notes are structure.</b> A highlight is a quote. An arrow is a heading.</span>
+  <span><b>One link.</b> Always live, always sourced.</span>
+</footer>
+
+<script>
+  const btn = document.getElementById('go');
+  const bar = document.getElementById('bar');
+  const site = document.getElementById('site');
+  const status = document.getElementById('status');
+  const slug = document.getElementById('slug');
+
+  const steps = [
+    [18, 'reading 14 highlights…'],
+    [44, 'threading 6 margin notes…'],
+    [72, 'laying out sections…'],
+    [100, 'done']
+  ];
+
+  btn.addEventListener('click', () => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = 'Building…';
+    let i = 0;
+    const tick = () => {
+      const [pct, label] = steps[i];
+      bar.style.width = pct + '%';
+      status.innerHTML = '<b>' + label + '</b>';
+      i++;
+      if (i < steps.length) return setTimeout(tick, 620);
+      setTimeout(() => {
+        site.classList.remove('pending');
+        slug.textContent = 'attention-in-one-sentence';
+        btn.textContent = 'Copy link ✓';
+        btn.disabled = false;
+        status.innerHTML = 'published · <b>live in 3.1s</b>';
+      }, 420);
+    };
+    tick();
+  });
+</script>
+</body>
+</html>
